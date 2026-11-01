@@ -69,6 +69,11 @@ export class SaleSyncHandler implements SyncOperationHandler<SaleSyncOperation> 
         };
       }),
       invoice_status: 'none',
+      // Sale-level discount metadata passes through unchanged. Omitted fields
+      // stay undefined so legacy payloads remain unknown, not confirmed zero.
+      manual_discount_amount: payload.manual_discount_amount,
+      manual_discount_modality: payload.manual_discount_modality,
+      manual_discount_percentage: payload.manual_discount_percentage,
     });
 
     return {
