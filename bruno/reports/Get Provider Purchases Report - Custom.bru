@@ -1,0 +1,37 @@
+meta {
+  name: Get Provider Purchases Report - Custom
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/reports/provider-purchases/report?from=2026-01-01T03:00:00.000Z&to=2026-01-31T02:59:59.999Z
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  baseUrl: http://localhost:3001/api/v1
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns custom window with the requested UTC range", function() {
+    expect(res.body.window).to.equal("custom");
+    expect(res.body.range.startsAt).to.equal("2026-01-01T03:00:00.000Z");
+    expect(res.body.range.endsAt).to.equal("2026-01-31T02:59:59.999Z");
+  });
+
+  test("has required aggregate fields", function() {
+    expect(res.body.totalAmount).to.be.a("string");
+    expect(res.body.purchaseCount).to.be.a("number");
+    expect(res.body.paymentMethodBreakdown).to.be.an("array");
+  });
+}

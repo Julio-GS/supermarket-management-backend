@@ -66,6 +66,10 @@ describe("ReportsController", () => {
     getBusinessReport = module.get(GetBusinessReportUseCase);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("passes parsed window input to use case", async () => {
     const parsed = { mode: "window" as const, window: "day" as const };
     jest
@@ -175,5 +179,57 @@ describe("ReportsController", () => {
     await expect(
       controller.getReport({ window: "day", from: "x" } as any),
     ).rejects.toThrow(ValidationError);
+  });
+
+  describe("getProviderPurchaseReportHandler", () => {
+    let getProviderPurchaseReport: jest.Mocked<GetProviderPurchaseReportUseCase>;
+    const report = {
+      window: "custom",
+      range: { startsAt: "2026-12-01T03:00:00.000Z", endsAt: "2026-12-16T02:59:59.999Z" },
+      totalAmount: "10.00",
+      purchaseCount: 1,
+      paymentMethodBreakdown: [],
+    };
+
+    beforeEach(() => {
+      getProviderPurchaseReport = (controller as any).getProviderPurchaseReport;
+      getProviderPurchaseReport.execute.mockResolvedValue(report);
+    });
+
+    it("passes window mode input unchanged", async () => {
+      const result = await controller.getProviderPurchaseReportHandler({
+        window: "week",
+      } as any);
+
+      expect(getProviderPurchaseReport.execute).toHaveBeenCalledWith({
+        mode: "window",
+        window: "week",
+      });
+      expect(result.window).toBe("custom");
+    });
+
+    it("passes custom from/to input to the use case", async () => {
+      await controller.getProviderPurchaseReportHandler({
+        from: report.range.startsAt,
+        to: report.range.endsAt,
+      } as any);
+
+      expect(getProviderPurchaseReport.execute).toHaveBeenCalledWith({
+        mode: "custom",
+        from: report.range.startsAt,
+        to: report.range.endsAt,
+      });
+    });
+
+    it.each([
+      [{ window: "day", from: "2026-12-01T00:00:00Z" }, /mutually exclusive/],
+      [{ from: "2026-12-01T00:00:00Z" }, /Both 'from' and 'to'/],
+      [{}, /Either 'window'/],
+    ])("rejects invalid query %j like the business report", async (q, msg) => {
+      await expect(
+        controller.getProviderPurchaseReportHandler(q as any),
+      ).rejects.toThrow(msg);
+      expect(getProviderPurchaseReport.execute).not.toHaveBeenCalled();
+    });
   });
 });

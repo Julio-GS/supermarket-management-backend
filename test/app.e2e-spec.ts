@@ -1544,6 +1544,41 @@ describe("AppController (e2e)", () => {
       expect(Array.isArray(res.body.paymentMethodBreakdown)).toBe(true);
     });
 
+    it("GET /reports/provider-purchases/report returns custom range report", async () => {
+      const from = "2026-01-01T03:00:00.000Z";
+      const to = "2026-01-31T02:59:59.999Z";
+      const res = await request(app.getHttpServer())
+        .get(
+          `/api/v1/reports/provider-purchases/report?from=${from}&to=${to}`,
+        )
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+
+      expect(res.body.window).toBe("custom");
+      expect(res.body.range).toEqual({ startsAt: from, endsAt: to });
+    });
+
+    it("GET /reports/provider-purchases/report rejects invalid custom ranges", async () => {
+      const server = app.getHttpServer();
+      const auth = { Authorization: `Bearer ${token}` };
+      await request(server)
+        .get("/api/v1/reports/provider-purchases/report?from=2026-01-01T00:00:00Z")
+        .set(auth)
+        .expect(400);
+      await request(server)
+        .get(
+          "/api/v1/reports/provider-purchases/report?window=day&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z",
+        )
+        .set(auth)
+        .expect(400);
+      await request(server)
+        .get(
+          "/api/v1/reports/provider-purchases/report?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z",
+        )
+        .set(auth)
+        .expect(400);
+    });
+
     it("GET /reports/provider-purchases/report reflects purchases when seeded", async () => {
       // Create several purchases so the report has data
       await request(app.getHttpServer())

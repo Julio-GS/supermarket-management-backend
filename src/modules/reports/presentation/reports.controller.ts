@@ -127,7 +127,8 @@ export class ReportsController {
   async getProviderPurchaseReportHandler(
     @Query() query: ProviderPurchaseReportQueryDto,
   ): Promise<ProviderPurchaseReportResponseDto> {
-    const report = await this.getProviderPurchaseReport.execute(query.window);
+    const input = GetBusinessReportUseCase.parseBusinessReportInput(query);
+    const report = await this.getProviderPurchaseReport.execute(input);
     return toProviderPurchaseReportResponse(report);
   }
 }
