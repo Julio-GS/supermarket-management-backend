@@ -120,6 +120,7 @@ describe("SalePricingCalculator", () => {
       expect(result.saleItems).toHaveLength(1);
       expect(result.saleItems[0]).toEqual({
         product_id: line.lineId,
+        name: "Fixed Product",
         quantity: 3,
         unit_price: "25.00",
         subtotal: "75.00",
@@ -169,6 +170,7 @@ describe("SalePricingCalculator", () => {
       expect(result.finalTotal.toString()).toBe("170");
       expect(result.saleItems[0]).toEqual({
         product_id: "prod-fixed-1",
+        name: "Fixed Product",
         quantity: 2,
         unit_price: "100.00",
         subtotal: "170.00",
@@ -265,6 +267,7 @@ describe("SalePricingCalculator", () => {
       expect(result.finalTotal.toString()).toBe("150");
       expect(result.saleItems[0]).toEqual({
         product_id: "prod-manual-1",
+        name: "Manual Product",
         quantity: 1,
         unit_price: "150.00",
         subtotal: "150.00",

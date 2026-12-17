@@ -240,6 +240,7 @@ describe("CreateSaleUseCase — WU-01 characterization baseline", () => {
         items: [
           {
             product_id: product.id,
+            name: product.detalle,
             quantity: 1,
             unit_price: "121.00",
             subtotal: "121.00",
@@ -285,7 +286,7 @@ describe("CreateSaleUseCase — WU-01 characterization baseline", () => {
       expect(createPayload).not.toHaveProperty("caeVto");
     });
 
-    it("omits name/description/iva for a catalog item when no invoice is requested", async () => {
+    it("persists the product name but omits description/iva for a catalog item when no invoice is requested", async () => {
       const product = buildProduct({ iva: "21.00" });
       products.findByIdsForSale.mockResolvedValue([product]);
       sales.create.mockResolvedValue(buildSale({ total: "121.00" }));
@@ -297,7 +298,7 @@ describe("CreateSaleUseCase — WU-01 characterization baseline", () => {
       });
 
       const item = sales.create.mock.calls[0][0].items[0];
-      expect(item).not.toHaveProperty("name");
+      expect(item.name).toBe(product.detalle);
       expect(item).not.toHaveProperty("description");
       expect(item).not.toHaveProperty("iva");
       expect(Object.keys(item).sort()).toEqual([
@@ -305,6 +306,7 @@ describe("CreateSaleUseCase — WU-01 characterization baseline", () => {
         "applied_promotion_type",
         "applied_promotions",
         "discount_amount",
+        "name",
         "product_id",
         "quantity",
         "subtotal",

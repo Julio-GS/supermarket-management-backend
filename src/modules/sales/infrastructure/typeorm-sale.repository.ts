@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, EntityManager } from "typeorm";
+import { Repository, EntityManager, In } from "typeorm";
 import {
   SaleRepositoryPort,
   SaleCreateInput,
@@ -18,6 +18,7 @@ import {
   SaleSplitTicketGroup,
   SaleSplitTicketGroupInput,
 } from "../domain/sale.entity";
+import { ProductEntity } from "../../products/infrastructure/typeorm-product.entity";
 import { SaleEntity } from "./typeorm-sale.entity";
 import { SaleItemEntity } from "./typeorm-sale-item.entity";
 import { SalePaymentMethodEntity } from "./typeorm-sale-payment-method.entity";
@@ -216,6 +217,8 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
     private readonly paymentMethodRepo: Repository<SalePaymentMethodEntity>,
     @InjectRepository(SaleTicketAllocationEntity)
     private readonly ticketAllocationRepo: Repository<SaleTicketAllocationEntity>,
+    @InjectRepository(ProductEntity)
+    private readonly productRepo: Repository<ProductEntity>,
   ) {
     super();
   }
@@ -279,7 +282,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
     const entities = await this.baseUserQuery(user_id)
       .orderBy("sale.created_at", "DESC")
       .getMany();
-    return entities.map((entity) => this.toDomain(entity));
+    return this.toDomainList(entities);
   }
 
   async findPageByUser(
@@ -297,7 +300,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       .getManyAndCount();
 
     return createPage(
-      entities.map((entity) => this.toDomain(entity)),
+      await this.toDomainList(entities),
       total,
       options,
     );
@@ -308,7 +311,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       where: { id, user_id },
       relations: ["items", "payment_methods", "split_ticket_allocations"],
     });
-    return entity ? this.toDomain(entity) : null;
+    return entity ? this.toDomainResolved(entity) : null;
   }
 
   async findByIdForUserForUpdate(
@@ -326,7 +329,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       relations: ["items", "payment_methods", "split_ticket_allocations"],
     });
 
-    return entity ? this.toDomain(entity) : null;
+    return entity ? this.toDomainResolved(entity) : null;
   }
 
   async markInvoiceIssued(
@@ -363,7 +366,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       );
     }
 
-    return this.toDomain(updated);
+    return this.toDomainResolved(updated);
   }
 
   async transitionInvoiceStatus(
@@ -423,7 +426,7 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       relations: ["items", "payment_methods", "split_ticket_allocations"],
     });
 
-    return updated ? this.toDomain(updated) : null;
+    return updated ? this.toDomainResolved(updated) : null;
   }
 
   private baseUserQuery(user_id: string) {
@@ -464,7 +467,42 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       .where("sale.user_id = :user_id", { user_id });
   }
 
-  private toDomain(entity: SaleEntity): Sale {
+  private async toDomainResolved(entity: SaleEntity): Promise<Sale> {
+    return (await this.toDomainList([entity]))[0];
+  }
+
+  /**
+   * Rows persisted before names were stored on sale items have a blank name.
+   * Resolve it at read time from the catalog (name only; prices stay as sold).
+   */
+  private async toDomainList(entities: SaleEntity[]): Promise<Sale[]> {
+    const missingProductIds = new Set<string>();
+    for (const entity of entities) {
+      for (const item of entity.items ?? []) {
+        if (!item.name?.trim() && item.product_id) {
+          missingProductIds.add(item.product_id);
+        }
+      }
+    }
+
+    const productNames = new Map<string, string>();
+    if (missingProductIds.size > 0) {
+      const products = await this.productRepo.find({
+        select: { id: true, detalle: true },
+        where: { id: In([...missingProductIds]) },
+      });
+      for (const product of products) {
+        productNames.set(product.id, product.detalle);
+      }
+    }
+
+    return entities.map((entity) => this.toDomain(entity, productNames));
+  }
+
+  private toDomain(
+    entity: SaleEntity,
+    productNames: Map<string, string> = new Map(),
+  ): Sale {
     const sale = new Sale();
     sale.id = entity.id;
     sale.user_id = entity.user_id;
@@ -494,8 +532,11 @@ export class TypeOrmSaleRepository extends SaleRepositoryPort {
       item.id = saleItem.id;
       item.sale_id = saleItem.sale_id;
       item.product_id = saleItem.product_id;
-      item.name = saleItem.name ?? null;
       item.description = saleItem.description ?? null;
+      item.name = saleItem.name?.trim()
+        ? saleItem.name
+        : (saleItem.product_id ? productNames.get(saleItem.product_id) : undefined) ??
+          (saleItem.description?.trim() || "Producto");
       item.iva = saleItem.iva ?? null;
       item.quantity = saleItem.quantity;
         item.unit_price = saleItem.unit_price;

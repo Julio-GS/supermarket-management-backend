@@ -5,6 +5,7 @@ import { SaleEntity } from "./typeorm-sale.entity";
 import { SaleItemEntity } from "./typeorm-sale-item.entity";
 import { SalePaymentMethodEntity } from "./typeorm-sale-payment-method.entity";
 import { SaleTicketAllocationEntity } from "./typeorm-sale-ticket-allocation.entity";
+import { ProductEntity } from "../../products/infrastructure/typeorm-product.entity";
 import { saleProjection } from "../../../shared/read-model/projection";
 
 jest.mock("crypto", () => ({
@@ -30,6 +31,7 @@ describe("TypeOrmSaleRepository", () => {
       {} as Repository<SaleItemEntity>,
       {} as Repository<SalePaymentMethodEntity>,
       {} as Repository<SaleTicketAllocationEntity>,
+      createProductRepoMock(),
     );
 
     await repository.findPageByUser("user-id", {
@@ -141,6 +143,7 @@ describe("TypeOrmSaleRepository", () => {
       itemRepo,
       paymentMethodRepo,
       ticketAllocationRepo,
+      createProductRepoMock(),
     );
 
     const result = await repository.create({
@@ -259,6 +262,7 @@ describe("TypeOrmSaleRepository", () => {
       {} as Repository<SaleItemEntity>,
       {} as Repository<SalePaymentMethodEntity>,
       {} as Repository<SaleTicketAllocationEntity>,
+      createProductRepoMock(),
     );
 
     const result = await repository.findByIdForUser(saleId, "user-id");
@@ -308,6 +312,7 @@ describe("TypeOrmSaleRepository", () => {
       {} as Repository<SaleItemEntity>,
       {} as Repository<SalePaymentMethodEntity>,
       {} as Repository<SaleTicketAllocationEntity>,
+      createProductRepoMock(),
     );
 
     const result = await repository.findByIdForUser("sale-id", "user-id");
@@ -348,6 +353,7 @@ describe("TypeOrmSaleRepository", () => {
       itemRepo,
       paymentMethodRepo,
       ticketAllocationRepo,
+      createProductRepoMock(),
     );
 
     const result = await repository.create({
@@ -396,6 +402,7 @@ describe("TypeOrmSaleRepository", () => {
       {} as Repository<SaleItemEntity>,
       {} as Repository<SalePaymentMethodEntity>,
       {} as Repository<SaleTicketAllocationEntity>,
+      createProductRepoMock(),
     );
 
     const result = await repository.findByIdForUser(saleId, "user-id");
@@ -403,6 +410,82 @@ describe("TypeOrmSaleRepository", () => {
     expect(result?.manual_discount_amount).toBeNull();
     expect(result?.manual_discount_modality).toBeNull();
     expect(result?.manual_discount_percentage).toBeNull();
+  });
+  describe("item name resolution on read", () => {
+    function build(
+      items: Array<Record<string, unknown>>,
+      products: Array<Pick<ProductEntity, "id" | "detalle">>,
+    ) {
+      const saleRepo = {
+        findOne: jest.fn().mockResolvedValue(
+          buildSaleEntity({ items: items as unknown as SaleItemEntity[] }),
+        ),
+      } as unknown as Repository<SaleEntity>;
+      const productRepo = createProductRepoMock(products);
+      const repository = new TypeOrmSaleRepository(
+        saleRepo,
+        {} as Repository<SaleItemEntity>,
+        {} as Repository<SalePaymentMethodEntity>,
+        {} as Repository<SaleTicketAllocationEntity>,
+        productRepo,
+      );
+      return { repository, productRepo };
+    }
+
+    const base = {
+      sale_id: "sale-id",
+      quantity: 1,
+      unit_price: "8900.00",
+      subtotal: "8900.00",
+      discount_amount: "0.00",
+      applied_promotions: [],
+    };
+
+    it("fills blank names from the product catalog without touching prices", async () => {
+      const { repository, productRepo } = build(
+        [
+          { ...base, id: "i1", product_id: "p1", name: null },
+          { ...base, id: "i2", product_id: "p1", name: "" },
+          { ...base, id: "i3", product_id: "p2", name: "Stored name" },
+        ],
+        [{ id: "p1", detalle: "Yerba 1kg" }],
+      );
+
+      const sale = await repository.findByIdForUser("sale-id", "user-id");
+
+      expect(sale?.items.map((i) => i.name)).toEqual([
+        "Yerba 1kg",
+        "Yerba 1kg",
+        "Stored name",
+      ]);
+      expect(sale?.items[0].unit_price).toBe("8900.00");
+      expect(productRepo.find).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back to description, then to a neutral label, when the product is gone", async () => {
+      const { repository } = build(
+        [
+          { ...base, id: "i1", product_id: "gone", name: null, description: "Desc" },
+          { ...base, id: "i2", product_id: "gone", name: null, description: null },
+        ],
+        [],
+      );
+
+      const sale = await repository.findByIdForUser("sale-id", "user-id");
+
+      expect(sale?.items.map((i) => i.name)).toEqual(["Desc", "Producto"]);
+    });
+
+    it("does not query products when every item already has a name", async () => {
+      const { repository, productRepo } = build(
+        [{ ...base, id: "i1", product_id: "p1", name: "Stored" }],
+        [],
+      );
+
+      await repository.findByIdForUser("sale-id", "user-id");
+
+      expect(productRepo.find).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -420,6 +503,14 @@ function createQueryBuilderMock() {
     getManyAndCount: jest.fn().mockResolvedValue([[], 1000]),
   };
   return qb;
+}
+
+function createProductRepoMock(
+  products: Array<Pick<ProductEntity, "id" | "detalle">> = [],
+) {
+  return {
+    find: jest.fn().mockResolvedValue(products),
+  } as unknown as Repository<ProductEntity>;
 }
 
 function buildSaleEntity(
