@@ -44,12 +44,19 @@ export interface SalePaymentPayload {
   amount: string;
 }
 
+export type SaleManualDiscountModality = 'fixed' | 'percentage';
+
 export interface SaleCreatePayload {
   saleId?: string | null;
   total: string;
   items: SaleItemPayload[];
   payments: SalePaymentPayload[];
   createdAt?: string | null;
+  // Sale-level manual discount. Omitted fields = legacy/unknown. Amounts are
+  // exact decimal strings as captured at checkout; they are never recalculated.
+  manual_discount_amount?: string | null;
+  manual_discount_modality?: SaleManualDiscountModality | null;
+  manual_discount_percentage?: string | null;
 }
 
 // ---------------------------------------------------------------------------

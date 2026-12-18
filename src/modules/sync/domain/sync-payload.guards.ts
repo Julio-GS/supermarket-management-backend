@@ -3,6 +3,7 @@ import {
   SyncOperationType,
   SyncPushEntry,
 } from '../application/sync.types';
+import { validateMoneyString } from '../../../shared/money/money.helper';
 import {
   PaymentMethod,
   ProductCreatePayload,
@@ -67,6 +68,12 @@ const isOptionalNullableNumberArray = (
   value === null ||
   (Array.isArray(value) && value.every(isNumber));
 
+const isNonNegativeMoneyString = (value: unknown): value is string =>
+  isString(value) && validateMoneyString(value) && !value.startsWith('-');
+
+const isAbsent = (value: unknown): value is null | undefined =>
+  value === undefined || value === null;
+
 const isPaymentMethod = (value: unknown): value is PaymentMethod =>
   value === 'cash' ||
   value === 'transfer' ||
@@ -105,6 +112,39 @@ export function isSalePaymentPayload(
   return isPaymentMethod(value.method) && isString(value.amount);
 }
 
+/**
+ * Sale-level manual discount metadata. Validates shape and modality consistency
+ * only; amounts are not recalculated against the sale total.
+ *
+ * - All fields omitted: legacy payload, unknown.
+ * - All fields null: unknown, never recorded.
+ * - Modality null, amount "0.00", percentage null: confirmed zero.
+ * - Modality fixed: non-negative amount, no percentage.
+ * - Modality percentage: non-negative amount and percentage.
+ */
+function isSaleManualDiscountMetadata(value: Record<string, unknown>): boolean {
+  const amount = value.manual_discount_amount;
+  const modality = value.manual_discount_modality;
+  const percentage = value.manual_discount_percentage;
+
+  if (amount === undefined && modality === undefined && percentage === undefined) {
+    return true;
+  }
+  if (amount === undefined || modality === undefined) return false;
+
+  if (modality === null) {
+    if (amount === null) return isAbsent(percentage);
+    return amount === '0.00' && isAbsent(percentage);
+  }
+  if (modality === 'fixed') {
+    return isNonNegativeMoneyString(amount) && isAbsent(percentage);
+  }
+  if (modality === 'percentage') {
+    return isNonNegativeMoneyString(amount) && isNonNegativeMoneyString(percentage);
+  }
+  return false;
+}
+
 export function isSaleCreatePayload(
   value: unknown,
 ): value is SaleCreatePayload {
@@ -116,7 +156,8 @@ export function isSaleCreatePayload(
     Array.isArray(value.payments) &&
     value.payments.every(isSalePaymentPayload) &&
     isOptionalNullableString(value.saleId) &&
-    isOptionalNullableString(value.createdAt)
+    isOptionalNullableString(value.createdAt) &&
+    isSaleManualDiscountMetadata(value)
   );
 }
 

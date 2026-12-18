@@ -6,6 +6,7 @@ import { InventoryModule } from "../inventory/inventory.module";
 import { SalesController } from "./presentation/sales.controller";
 import { SaleRepositoryPort } from "./application/sale.repository.port";
 import { TypeOrmSaleRepository } from "./infrastructure/typeorm-sale.repository";
+import { ProductEntity } from "../products/infrastructure/typeorm-product.entity";
 import { SaleEntity } from "./infrastructure/typeorm-sale.entity";
 import { SaleItemEntity } from "./infrastructure/typeorm-sale-item.entity";
 import { SalePaymentMethodEntity } from "./infrastructure/typeorm-sale-payment-method.entity";
@@ -31,6 +32,7 @@ import { ReadCacheModule } from "../../shared/cache/read-cache.module";
       SaleItemEntity,
       SalePaymentMethodEntity,
       SaleTicketAllocationEntity,
+      ProductEntity,
     ]),
     ProductsModule,
     PromotionsModule,

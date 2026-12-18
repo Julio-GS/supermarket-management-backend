@@ -45,9 +45,18 @@ export class UpdateProviderPurchaseDto {
 }
 
 export class ProviderPurchaseReportQueryDto {
+  @IsOptional()
   @IsIn(REPORT_WINDOWS as unknown as string[])
   @IsNotEmpty()
-  window!: ReportWindow;
+  window?: ReportWindow;
+
+  @IsOptional()
+  @IsString()
+  from?: string;
+
+  @IsOptional()
+  @IsString()
+  to?: string;
 }
 
 export class ProviderPurchaseResponseDto {

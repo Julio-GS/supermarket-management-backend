@@ -102,6 +102,7 @@ export class SalePricingCalculator {
 
         const saleItem: SaleItemCreateData = {
           product_id: line.lineId,
+          name: line.product.detalle,
           quantity: 1,
           unit_price: Money.toString(unitPrice),
           subtotal,
@@ -150,6 +151,7 @@ export class SalePricingCalculator {
 
         const saleItem: SaleItemCreateData = {
           product_id: line.lineId,
+          name: line.product.detalle,
           quantity: line.quantity,
           unit_price: Money.toString(unitPrice),
           subtotal: Money.toString(discountedSubtotal),
